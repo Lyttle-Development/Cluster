@@ -74,3 +74,26 @@ load_env() {
         set +a
     fi
 }
+
+# Lifecycle configuration is trusted shell code and must not be writable by others.
+load_node_config() {
+    local file="$1"
+    trusted_file "$file"
+    # shellcheck source=/dev/null
+    source "$file"
+}
+
+trusted_file() {
+    local file=$1 dir mode owner
+    [[ "$file" == /* && -f "$file" && ! -L "$file" ]] || fatal "Expected an absolute regular file: $file"
+    owner=$(stat -c %u "$file"); mode=$(stat -c %a "$file")
+    [[ "$owner" == 0 && "$mode" == 600 ]] || fatal "$file must be root-owned and mode 0600"
+    dir=$(dirname "$file")
+    while :; do
+        [[ ! -L "$dir" && $(stat -c %u "$dir") == 0 ]] || fatal "Untrusted directory: $dir"
+        mode=$(stat -c %a "$dir")
+        (( (8#$mode & 8#022) == 0 )) || fatal "Directory is writable by other users: $dir"
+        [[ "$dir" == / ]] && break
+        dir=$(dirname "$dir")
+    done
+}

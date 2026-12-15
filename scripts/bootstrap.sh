@@ -1,244 +1,127 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# Cluster Bootstrap Orchestrator (One-Liner Entrypoint)
-# Repository: https://github.com/Lyttle-Development/Cluster
-# ==============================================================================
-
 set -euo pipefail
 
-REPO_URL="https://github.com/Lyttle-Development/Cluster.git"
-INSTALL_DIR="/opt/cluster"
-
-# If --target is specified, delegate to remote provision-node.sh
-for arg in "$@"; do
-    if [[ "${arg}" == "--target" ]]; then
-        SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)" || SCRIPT_DIR="."
-        exec "${SCRIPT_DIR}/provision-node.sh" "$@"
-    fi
-done
-
-# Check root (only required when running locally on the VPS)
-if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
-    echo "[ERROR] When running directly on a node, this script must be run as root (use sudo)." >&2
-    echo "        To provision a remote VPS from your developer PC, use: $0 --target <vps-ip>" >&2
-    exit 1
-fi
-
-
-# Ensure git and curl are available if piped
-if ! command -v git &> /dev/null || ! command -v curl &> /dev/null; then
-    export DEBIAN_FRONTEND=noninteractive
-    apt-get update -y > /dev/null
-    apt-get install -y --no-install-recommends git curl ca-certificates > /dev/null
-fi
-
-# Determine script location or clone if running from pipe
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)" || SCRIPT_DIR="."
-
-if [[ ! -f "${SCRIPT_DIR}/common.sh" ]]; then
-    echo "[INFO] Running via remote pipe. Cloning repository to ${INSTALL_DIR}..."
-    if [[ -d "${INSTALL_DIR}/.git" ]]; then
-        git -C "${INSTALL_DIR}" pull --quiet || true
-    else
-        mkdir -p "${INSTALL_DIR}"
-        git clone --quiet "${REPO_URL}" "${INSTALL_DIR}"
-    fi
-    SCRIPT_DIR="${INSTALL_DIR}/scripts"
-fi
-
-# shellcheck source=scripts/common.sh
-source "${SCRIPT_DIR}/common.sh"
-
-# Default variables
-ROLE=""
-DATASTORE_ENDPOINT="${DATASTORE_ENDPOINT:-}"
-SERVER_URL="${SERVER_URL:-}"
-TOKEN="${K3S_TOKEN:-${TOKEN:-}}"
-CF_TOKEN="${CLOUDFLARE_TUNNEL_TOKEN:-${CF_TOKEN:-}}"
-ADMIN_USER="${ADMIN_USER:-server}"
-LOCK_DEFAULT_USER="${LOCK_DEFAULT_USER:-true}"
-INSTALL_DASHBOARD="${INSTALL_DASHBOARD:-true}"
-SSH_PORT="${SSH_PORT:-22}"
-DO_RESET=false
-
 usage() {
-    cat <<EOF
-Usage: $0 [options]
+    cat <<'HELP'
+Usage: bootstrap.sh --config /absolute/root-only-config [--revision FULL_COMMIT_SHA]
+       bootstrap.sh --config /absolute/root-only-config --validate [--expect-servers N]
 
-Options:
-  --target <host/ip>               Remote VPS IP to provision from Developer PC over SSH
-  --role [server|agent]            Node role (server = control plane, agent = worker)
-  --datastore-endpoint <url>       PostgreSQL 18 connection string (required for server)
+Run as root, non-interactively. The config is trusted root-owned shell code, mode 0600.
+Required variables: ROLE=server, SERVER_MODE=init|join, NODE_NAME, NODE_IP,
+WG_CONFIG, WG_NODE_IPS, WG_ADMIN_IPS, WG_PUBLIC_ALLOWLIST, SSH_ALLOWLIST,
+SSH_PORT, SSH_ACCESS_CONFIRMED=yes, K3S_VERSION, K3S_TOKEN; servers also require R2_ACCOUNT_ID, R2_BUCKET and
+R2_FOLDER; join also requires
+K3S_SERVER_URL. Comma-separated IP lists contain IPv4 addresses; public and
+SSH allowlists contain IPv4 addresses or CIDRs (no /0). WG_CONFIG is an absolute,
+root-owned mode-0600 wg-quick file for wg0, distributed securely in advance.
+All nodes and administrators must already be represented as /32 WireGuard peers.
+NODE_IP is the wg0 address; WG_NODE_IPS lists at least the three node IPs. Use an identical pinned K3S_VERSION
+on all nodes. The first server uses a strong random token (at least 32 safe
+characters); joiners use its complete K10 secure token from
+/var/lib/rancher/k3s/server/token. Start init first, then join servers one at a
+time using https://INIT_WG_IP:6443. The parent directories of config and WG_CONFIG
+must be root-owned and not group/world writable. python3 is required initially. K3S_VERSION must be >= v1.33.6+k3s1.
 
-  --server-url <url>               Control-plane URL e.g. https://1.2.3.4:6443 (required for agent)
-  --token <token>                  Cluster join token (auto-generated if omitted on server)
-  --cf-token <token>               Cloudflare Tunnel token (optional for server)
-  --dashboard <bool>               Deploy Headlamp web dashboard (default: true)
-  --admin-user <name>              Admin user to create/configure with SSH keys (default: server)
-  --lock-default-user <bool>       Lock password on default 'debian' user (default: true)
-  --ssh-port <port>                SSH port to allow in UFW (default: 22)
-  --reset                          Reset and uninstall cluster software on this node
-  -h, --help                       Show this help message
+Every server additionally needs /etc/cluster-node/r2.env: root-owned mode 0600,
+in a root-owned directory not group/world writable. It must contain exactly two
+unquoted lines, in order: AWS_ACCESS_KEY_ID=<R2 access key ID> and
+AWS_SECRET_ACCESS_KEY=<R2 secret access key>. Use a bucket-scoped R2 token with
+object read/write/list/delete permissions. R2_ACCOUNT_ID is 32 lowercase hex
+characters; R2_BUCKET is the actual bucket name; R2_FOLDER is a dedicated nonempty
+prefix (letters, digits, underscore, hyphen and slash). Set the same values on all
+servers. K3s receives credentials through a systemd EnvironmentFile, not command
+arguments; root/systemd and privileged processes can still read them. Rotate by
+replacing the file securely and restarting K3s servers sequentially with quorum.
 
+Secrets encryption is enabled on all servers. Each server snapshots embedded etcd
+at 00:00 and 12:00 local time, retains 14 local and 42 shared-prefix R2 snapshots,
+and uploads over HTTPS. This is not a backup success check: monitor upload errors,
+confirm objects in R2 independently, and rehearse isolated restore. Save the K3s
+server token securely off-node alongside backups; restore requires it. Snapshots
+contain sensitive cluster data and encryption bootstrap material: secure the bucket
+and offsite token separately. Configure R2 lifecycle/object-lock policy as needed.
+R2 credentials and token are not managed by SOPS or generated by these scripts.
 
+Config is shell syntax (for example NODE_NAME=node1, NODE_IP=10.77.0.1,
+WG_NODE_IPS=10.77.0.1,10.77.0.2,10.77.0.3, WG_ADMIN_IPS=10.77.0.10,
+WG_CONFIG=/etc/cluster-node/wg0.conf). Set WG_PUBLIC_ALLOWLIST to the actual
+public IPv4 source addresses/CIDRs of the other WireGuard endpoints; set
+SSH_ALLOWLIST to the actual initial public SSH client IPv4 addresses/CIDRs.
+SSH_PORT must match sshd. No /0 is permitted. SSH_ACCESS_CONFIRMED=yes asserts
+that you verified those rules and have an independent recovery console.
 
-Examples:
-  # One-Liner Install Server Node:
-  curl -fsSL https://raw.githubusercontent.com/Lyttle-Development/Cluster/main/scripts/bootstrap.sh | sudo bash -s -- \\
-    --role server --datastore-endpoint "postgres://user:pass@host:25060/db?sslmode=require"
+Generate one WireGuard private/public key pair per node and admin securely (e.g.
+wg genkey | tee PRIVATE_KEY_FILE | wg pubkey > PUBLIC_KEY_FILE under umask 077).
+Distribute private keys only to their owners and verify public keys out of band.
+Each wg0.conf has [Interface] Address=NODE_IP/32, ListenPort, PrivateKey; each
+[Peer] has PublicKey and unique AllowedIPs=/32 for exactly each other node and
+admin address, plus Endpoint and PersistentKeepalive as appropriate. Do not use
+wg-quick hooks, DNS, SaveConfig, or broad AllowedIPs. Administrators need their
+own WireGuard configuration, routing, public UDP reachability, and firewall rules.
+Securely install each node config, wg0.conf, and token before bootstrap; no keys
+are generated or distributed by these scripts. Avoid secrets in command arguments.
 
-  # One-Liner Install Agent Node:
-  curl -fsSL https://raw.githubusercontent.com/Lyttle-Development/Cluster/main/scripts/bootstrap.sh | sudo bash -s -- \\
-    --role agent --server-url "https://10.0.0.1:6443" --token "mysecrettoken"
-
-  # One-Liner Reset Node:
-  curl -fsSL https://raw.githubusercontent.com/Lyttle-Development/Cluster/main/scripts/bootstrap.sh | sudo bash -s -- --reset
-EOF
-    exit 0
-
-
+For piped bootstrap, supply --revision as the full commit SHA used in the URL:
+  curl -fsSL https://raw.githubusercontent.com/Lyttle-Development/Cluster/COMMIT/scripts/bootstrap.sh | sudo bash -s -- --config /etc/cluster-node.env --revision COMMIT
+Review/pin COMMIT before use. This fetches that commit into /opt/cluster; it does
+not provision keys, create configs, install apps, or modify SSH accounts. Keep an
+independent console open and verify SSH access and cloud firewall rules first.
+--validate checks local WireGuard, K3s, node readiness and optionally server count.
+Existing installs/configurations are refused; this is not a destructive reinstall.
+To use the generated kubeconfig on a server, run:
+  sudo k3s kubectl --server https://NODE_WG_IP:6443 get nodes -o wide
+K3s generates its kubeconfig with the configured private bind address. Securely
+copy it to an authorized WireGuard administrator if remote access is needed.
+Validation checks API readiness and Ready nodes, not etcd member count, R2 uploads,
+end-to-end pod connectivity, or a successful restore. Test those separately.
+HELP
 }
 
-# Parse CLI arguments
-while [[ $# -gt 0 ]]; do
+config='' revision='' validate=false expected=0
+while (($#)); do
     case "$1" in
-        --role)
-            ROLE="$2"
-            shift 2
-            ;;
-        --datastore-endpoint)
-            DATASTORE_ENDPOINT="$2"
-            shift 2
-            ;;
-        --server-url)
-            SERVER_URL="$2"
-            shift 2
-            ;;
-        --token)
-            TOKEN="$2"
-            shift 2
-            ;;
-        --cf-token)
-            CF_TOKEN="$2"
-            shift 2
-            ;;
-        --dashboard)
-            INSTALL_DASHBOARD="$2"
-            shift 2
-            ;;
-        --admin-user)
-            ADMIN_USER="$2"
-            shift 2
-            ;;
-
-        --lock-default-user)
-            LOCK_DEFAULT_USER="$2"
-            shift 2
-            ;;
-        --ssh-port)
-            SSH_PORT="$2"
-            shift 2
-            ;;
-        --reset)
-            DO_RESET=true
-            shift
-            ;;
-
-        -h|--help)
-            usage
-            ;;
-        *)
-            warn "Unknown argument: $1"
-            shift
-            ;;
+        --config|--revision|--expect-servers) [[ $# -ge 2 ]] || { usage >&2; exit 1; }; key=$1; value=$2; shift 2; case "$key" in --config) config=$value;; --revision) revision=$value;; --expect-servers) expected=$value;; esac ;;
+        --validate) validate=true; shift;;
+        -h|--help) usage; exit 0;;
+        *) echo "Unknown option: $1" >&2; usage >&2; exit 1;;
     esac
 done
+[[ $EUID -eq 0 ]] || { echo 'Run as root.' >&2; exit 1; }
+[[ "$config" == /* ]] || { echo 'An absolute --config path is required.' >&2; exit 1; }
+[[ "$expected" =~ ^[0-9]+$ ]] || { echo 'Invalid server count.' >&2; exit 1; }
+[[ -z "$revision" || "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo 'Revision must be a full lowercase commit SHA.' >&2; exit 1; }
 
-# Handle reset command
-if [[ "${DO_RESET}" == "true" ]]; then
-    exec "${SCRIPT_DIR}/99-reset-node.sh"
+# A piped bash has no script filename; never read anything from its input stream.
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+    script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+else
+    [[ -n "$revision" ]] || { echo '--revision is required for piped execution.' >&2; exit 1; }
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update </dev/null
+    apt-get install -y --no-install-recommends git ca-certificates </dev/null
+    [[ ! -e /opt/cluster ]] || { echo '/opt/cluster already exists; refusing to overwrite it.' >&2; exit 1; }
+    git clone --no-checkout https://github.com/Lyttle-Development/Cluster.git /opt/cluster </dev/null
+    git -C /opt/cluster checkout --detach "$revision" </dev/null
+    [[ $(git -C /opt/cluster rev-parse HEAD) == "$revision" ]] || exit 1
+    script_dir=/opt/cluster/scripts
 fi
-
-# Interactive mode if role is not specified
-if [[ -z "${ROLE}" ]]; then
-    echo -e "${CYAN}=== Lyttle Cluster Setup Assistant ===${NC}"
-    echo "1) Server (Control-plane connected to PostgreSQL)"
-    echo "2) Agent  (Worker node joining existing cluster)"
-    read -r -p "Select role [1 or 2]: " role_choice
-    case "${role_choice}" in
-        1) ROLE="server" ;;
-        2) ROLE="agent" ;;
-        *) fatal "Invalid selection." ;;
-    esac
+source "$script_dir/common.sh"
+load_node_config "$config"
+source "$script_dir/node-lifecycle.sh"
+validate_config
+if [[ "$validate" == true ]]; then
+    validate_installation "$expected"
+    exit
 fi
-
-# Validate and prompt for Server requirements
-if [[ "${ROLE}" == "server" ]]; then
-    if [[ -z "${DATASTORE_ENDPOINT}" ]]; then
-        echo -e "${YELLOW}Please enter your DigitalOcean PostgreSQL 18 connection string:${NC}"
-        echo "Example: postgres://k3s_user:secret@db-do-123.b.db.ondigitalocean.com:25060/k3s_cluster?sslmode=require"
-        read -r -p "Datastore URL: " DATASTORE_ENDPOINT
-    fi
-    if [[ -z "${DATASTORE_ENDPOINT}" ]]; then
-        fatal "Datastore endpoint is mandatory for server role."
-    fi
-    export DATASTORE_ENDPOINT
-    export K3S_TOKEN="${TOKEN}"
-    export CLOUDFLARE_TUNNEL_TOKEN="${CF_TOKEN}"
+preflight_install "$config"
+bash "$script_dir/01-system-prep.sh" </dev/null
+wg-quick strip "$WG_CONFIG" >/dev/null
+bash "$script_dir/02-firewall-hardening.sh" "$config" </dev/null
+bash "$script_dir/node-wireguard.sh" "$config" </dev/null
+if [[ "$ROLE" == server ]]; then
+    bash "$script_dir/03-install-k3s-server.sh" "$config" </dev/null
+else
+    bash "$script_dir/04-install-k3s-agent.sh" "$config" </dev/null
 fi
-
-# Validate and prompt for Agent requirements
-if [[ "${ROLE}" == "agent" ]]; then
-    if [[ -z "${SERVER_URL}" ]]; then
-        read -r -p "Enter Server URL (e.g. https://1.2.3.4:6443): " SERVER_URL
-    fi
-    if [[ -z "${TOKEN}" ]]; then
-        read -r -p "Enter Cluster Token: " TOKEN
-    fi
-    if [[ -z "${SERVER_URL}" || -z "${TOKEN}" ]]; then
-        fatal "Both Server URL and Token are mandatory for agent role."
-    fi
-    export K3S_SERVER_URL="${SERVER_URL}"
-    export K3S_TOKEN="${TOKEN}"
-fi
-
-export SSH_PORT="${SSH_PORT}"
-export ADMIN_USER="${ADMIN_USER}"
-export LOCK_DEFAULT_USER="${LOCK_DEFAULT_USER}"
-
-
-# ==============================================================================
-# Execution Pipeline
-# ==============================================================================
-info "=========================================================================="
-info " Starting Cluster Node Bootstrap: Role [${ROLE}]"
-info "=========================================================================="
-
-# Step 01: System Prep
-bash "${SCRIPT_DIR}/01-system-prep.sh"
-
-# Step 02: Firewall Hardening
-bash "${SCRIPT_DIR}/02-firewall-hardening.sh"
-
-# Step 03 or 04: K3s Installation
-if [[ "${ROLE}" == "server" ]]; then
-    bash "${SCRIPT_DIR}/03-install-k3s-server.sh"
-    # Step 05: Cloudflare Tunnel (if token supplied)
-    if [[ -n "${CF_TOKEN}" ]]; then
-        bash "${SCRIPT_DIR}/05-deploy-cloudflared.sh"
-    fi
-    # Step 06: Headlamp Web Dashboard (if enabled)
-    if [[ "${INSTALL_DASHBOARD}" == "true" ]]; then
-        bash "${SCRIPT_DIR}/06-deploy-dashboard.sh"
-    fi
-elif [[ "${ROLE}" == "agent" ]]; then
-    bash "${SCRIPT_DIR}/04-install-k3s-agent.sh"
-fi
-
-# Step 07: Automated Node Sync & Reconciliation (runs on all nodes)
-bash "${SCRIPT_DIR}/07-setup-auto-sync.sh"
-
-success "=========================================================================="
-success " Bootstrap complete! Node is secure, hardened, and active."
-success "=========================================================================="
-
+validate_installation 0
+success 'Node installed. Join remaining servers sequentially, then validate with --expect-servers 3.'
