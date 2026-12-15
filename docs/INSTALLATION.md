@@ -8,7 +8,8 @@ two. Nodes also run workloads.
 
 ## Before connecting
 
-* Install compatible Debian on each node, set a unique hostname and configure
+* Install a compatible, vendor-verified Debian/Ubuntu-family OS on each node,
+  set a unique hostname and configure
   SSH key authentication. The installer does not create SSH users or keys.
   Configure `sshd` to reject password and keyboard-interactive authentication,
   restrict administrative accounts and root login, and verify a second SSH

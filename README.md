@@ -1,6 +1,6 @@
 # Cluster
 
-A K3s cluster for three Debian VPSes, managed from GitHub with Argo CD. The
+A K3s cluster for three Debian/Ubuntu-family VPSes, managed from GitHub with Argo CD. The
 design combines three embedded-etcd servers, a private WireGuard mesh,
 Cloudflare Tunnel, encrypted Longhorn volumes, SOPS/age and Cloudflare R2
 backups.
@@ -11,6 +11,8 @@ before running important workloads. No software makes a server unhackable.
 Provider accounts, DNS, access policies, WireGuard peers and recovery keys must
 be configured by the operator. A one-line command can run the installer, but
 cannot securely discover or exchange your private keys and credentials.
+Choose an OS that is verified for the selected K3s and Longhorn versions;
+Debian 13 is not listed in the verified vendor matrices checked here.
 
 ## Start here
 
