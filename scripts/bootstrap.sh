@@ -20,7 +20,10 @@ on all nodes. The first server uses a strong random token (at least 32 safe
 characters); joiners use its complete K10 secure token from
 /var/lib/rancher/k3s/server/token. Start init first, then join servers one at a
 time using https://INIT_WG_IP:6443. The parent directories of config and WG_CONFIG
-must be root-owned and not group/world writable. python3 is required initially. K3S_VERSION must be >= v1.33.6+k3s1.
+must be root-owned and not group/world writable. python3 is required initially.
+The platform selects v1.36.7+k3s1; the minimum accepted is v1.33.6+k3s1.
+Choose an OS verified for your K3s and Longhorn versions; Debian 13 is absent
+from their verified OS lists. Apt compatibility alone does not imply support.
 
 Every server additionally needs /etc/cluster-node/r2.env: root-owned mode 0600,
 in a root-owned directory not group/world writable. It must contain exactly two

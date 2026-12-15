@@ -1,0 +1,9 @@
+configuration:
+  concurrency: 1
+  period: 10m
+  startTime: "02:00"
+  endTime: "05:00"
+  timeZone: UTC
+  drainTimeout: 30m
+  forceReboot: false
+  lockReleaseDelay: 30m

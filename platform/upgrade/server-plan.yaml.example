@@ -1,0 +1,22 @@
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-one-server
+  namespace: system-upgrade
+spec:
+  version: v1.36.7+k3s1
+  concurrency: 1
+  cordon: true
+  drain:
+    ignoreDaemonSets: true
+    timeout: 10m
+  nodeSelector:
+    matchExpressions:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+    - key: kubernetes.io/hostname
+      operator: In
+      values: [REPLACE_WITH_EXACT_NODE_HOSTNAME]
+  serviceAccountName: system-upgrade
+  upgrade:
+    image: rancher/k3s-upgrade:v1.36.7-k3s1@sha256:b43ee99269cd0e9531f3b167973c869871736b21c94e3968bd1f62ccddc4f704

@@ -10,7 +10,7 @@ validate_config() {
       "${K3S_TOKEN:?K3S_TOKEN required}"
     [[ "$ROLE" == server || "$ROLE" == agent ]] || fatal 'ROLE must be server or agent.'
     [[ "$NODE_NAME" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ && ${#NODE_NAME} -le 63 ]] || fatal 'Invalid node name.'
-    [[ "$K3S_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$ ]] || fatal 'K3S_VERSION must be a pinned K3s release, e.g. v1.33.6+k3s1.'
+    [[ "$K3S_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$ ]] || fatal 'K3S_VERSION must be a pinned K3s release, e.g. v1.36.7+k3s1.'
     [[ "$K3S_TOKEN" =~ ^[A-Za-z0-9:._-]{32,512}$ ]] || fatal 'K3S_TOKEN must be at least 32 safe characters.'
     [[ "$SSH_ACCESS_CONFIRMED" == yes ]] || fatal 'Confirm SSH allowlist and independent console with SSH_ACCESS_CONFIRMED=yes.'
     if [[ ! "$SSH_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$SSH_PORT < 1 || 10#$SSH_PORT > 65535 )); then fatal 'Invalid SSH_PORT.'; fi

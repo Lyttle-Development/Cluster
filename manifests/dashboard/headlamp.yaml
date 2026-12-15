@@ -6,38 +6,14 @@ metadata:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: headlamp-admin
+  name: headlamp
   namespace: headlamp
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: headlamp-admin
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: cluster-admin
-subjects:
-- kind: ServiceAccount
-  name: headlamp-admin
-  namespace: headlamp
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: headlamp-admin-token
-  namespace: headlamp
-  annotations:
-    kubernetes.io/service-account.name: headlamp-admin
-type: kubernetes.io/service-account-token
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: headlamp
   namespace: headlamp
-  labels:
-    app: headlamp
 spec:
   replicas: 1
   selector:
@@ -48,12 +24,11 @@ spec:
       labels:
         app: headlamp
     spec:
-      serviceAccountName: headlamp-admin
+      serviceAccountName: headlamp
       containers:
       - name: headlamp
-        image: ghcr.io/headlamp-k8s/headlamp:latest
-        args:
-        - "-in-cluster"
+        image: ghcr.io/headlamp-k8s/headlamp:v0.46.0@sha256:8a0ef97527544baa2b35825940ddf4db6e2d09c30cd5aa31fd269ff604cc8b75
+        args: ["-in-cluster"]
         ports:
         - containerPort: 4466
           name: http
@@ -65,8 +40,12 @@ spec:
             cpu: 100m
             memory: 128Mi
         securityContext:
+          runAsNonRoot: true
           allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: false
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
 ---
 apiVersion: v1
 kind: Service
@@ -74,29 +53,22 @@ metadata:
   name: headlamp
   namespace: headlamp
 spec:
+  type: ClusterIP
   selector:
     app: headlamp
   ports:
   - port: 80
-    targetPort: 4466
+    targetPort: http
     name: http
 ---
 apiVersion: networking.k8s.io/v1
-kind: Ingress
+kind: NetworkPolicy
 metadata:
-  name: headlamp
+  name: deny-pod-ingress
   namespace: headlamp
-  annotations:
-    kubernetes.io/ingress.class: "traefik"
 spec:
-  rules:
-  - host: dashboard.cluster.lyttle.dev
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: headlamp
-            port:
-              number: 80
+  podSelector:
+    matchLabels:
+      app: headlamp
+  policyTypes:
+  - Ingress

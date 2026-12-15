@@ -1,0 +1,218 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform-secrets
+  namespace: argocd
+spec:
+  sourceRepos:
+  - https://github.com/Lyttle-Development/Cluster.git
+  destinations:
+  - {server: https://kubernetes.default.svc, namespace: cloudflare}
+  - {server: https://kubernetes.default.svc, namespace: longhorn-system}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - {group: "", kind: Secret}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudflared-secret
+  namespace: argocd
+spec:
+  project: platform-secrets
+  source:
+    repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    path: platform/secrets/cloudflared
+    plugin: {name: sops-age}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cloudflare
+  syncPolicy:
+    automated: {selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn-backup-secret
+  namespace: argocd
+spec:
+  project: platform-secrets
+  source:
+    repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    path: platform/secrets/longhorn-backup
+    plugin: {name: sops-age}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated: {selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn-crypto-secret
+  namespace: argocd
+spec:
+  project: platform-secrets
+  source:
+    repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    path: platform/secrets/longhorn-crypto
+    plugin: {name: sops-age}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated: {selfHeal: true}
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: workloads
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    path: apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apps
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  sources:
+  - repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-cd
+    targetRevision: 10.20.12
+    helm:
+      releaseName: argocd
+      valueFiles: [$values/platform/values/argocd.yaml]
+  - repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn
+  namespace: argocd
+spec:
+  project: default
+  sources:
+  - repoURL: https://charts.longhorn.io
+    chart: longhorn
+    targetRevision: 1.13.1
+    helm:
+      releaseName: longhorn
+      valueFiles: [$values/platform/values/longhorn.yaml]
+  - repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kured
+  namespace: argocd
+spec:
+  project: default
+  sources:
+  - repoURL: https://kubereboot.github.io/charts
+    chart: kured
+    targetRevision: 6.1.0
+    helm:
+      releaseName: kured
+      valueFiles: [$values/platform/values/kured.yaml]
+  - repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudflared
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    path: manifests/cloudflared
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cloudflare
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: headlamp
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    path: manifests/dashboard
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: headlamp
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions: [ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: longhorn-storage
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Lyttle-Development/Cluster.git
+    targetRevision: main
+    path: platform/storage
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: longhorn-system
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions: [ServerSideApply=true, SkipDryRunOnMissingResource=true]

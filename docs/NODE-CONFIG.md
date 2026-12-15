@@ -8,6 +8,9 @@ load balancer, monitoring, or apps. Existing K3s state, an active/nonempty UFW, 
 an existing wg0 cause a **refusal**, not an upgrade/reset. Prepare a provider
 console before changing firewall or mesh access. Keep one connection open and test a
 second; confirm the provider firewall permits the same SSH and WireGuard sources.
+Select an operating system in the verified K3s and Longhorn/SUSE Storage matrices
+for the chosen versions. Debian 13 is absent from both verified OS lists; the
+apt-based preparation script is not a claim that Debian 13 is vendor-verified.
 
 ## Files and example interface
 
@@ -47,15 +50,16 @@ WG_PUBLIC_ALLOWLIST=<public-peer-source-cidr>,<public-admin-source-cidr>
 SSH_ALLOWLIST=<current-ssh-client-source-cidr>
 SSH_PORT=22
 SSH_ACCESS_CONFIRMED=yes
-K3S_VERSION=v1.33.6+k3s1
+K3S_VERSION=v1.36.7+k3s1
 K3S_TOKEN=<strong-random-initial-token-or-secure-join-token>
 R2_ACCOUNT_ID=<32-lowercase-hex-cloudflare-account-id>
 R2_BUCKET=<r2-bucket-name>
 R2_FOLDER=<dedicated-cluster-prefix>
 ```
 
-Pin the same compatible release on all servers; v1.33.6+k3s1 is a syntax example,
-not a statement of current support. Initial token must contain 32–512 characters
+Pin the same compatible release on all servers; the platform selects
+v1.36.7+k3s1 (Kubernetes 1.36.7), subject to verifying the applicable support
+matrices and OS for your deployment. Initial token must contain 32–512 characters
 from letters, digits, colon, dot, underscore and hyphen; generate a strong random
 value on a trusted host and deliver it securely. Use `SERVER_MODE=init` **only** on
 first cluster creation, with no `K3S_SERVER_URL`. After it is Ready, retrieve
@@ -141,7 +145,7 @@ with the private bind address; copy it to a trusted WireGuard administrator thro
 a secure channel and maintain 0600 permissions. Its credentials are cluster-admin.
 No stable HA API endpoint is configured: if that server is down, use another
 server's securely obtained kubeconfig. Never expose the API publicly.
-For K3s v1.33.6+k3s1, the [upstream kubeconfig writer](https://github.com/k3s-io/k3s/blob/v1.33.6%2Bk3s1/pkg/server/server.go)
+For K3s v1.36.7+k3s1, the [upstream kubeconfig writer](https://github.com/k3s-io/k3s/blob/v1.36.7%2Bk3s1/pkg/server/server.go)
 uses the configured bind address. No post-start rewrite is installed. Other pinned
 releases must preserve that behavior; validation fails if their generated server URL
 does not match the mesh IP. The installer refuses pre-existing K3s systemd drop-in

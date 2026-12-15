@@ -1,0 +1,19 @@
+# Set the R2 target before committing, e.g. s3://my-bucket@auto/longhorn/.
+# The required R2 account endpoint is stored in the longhorn-backup secret.
+defaultBackupStore:
+  backupTarget: ""
+  backupTargetCredentialSecret: longhorn-backup
+persistence:
+  defaultClass: false
+  defaultClassReplicaCount: 3
+  reclaimPolicy: Retain
+defaultSettings:
+  defaultReplicaCount:
+    v1: "3"
+    v2: "3"
+  replicaSoftAntiAffinity: false
+  allowVolumeCreationWithDegradedAvailability: false
+  allowRecurringJobWhileVolumeDetached: true
+  upgradeChecker: false
+preUpgradeChecker:
+  jobEnabled: false

@@ -1,0 +1,66 @@
+# HA requires at least three schedulable nodes.
+configs:
+  cmp:
+    create: true
+    plugins:
+      sops-age:
+        generate:
+          command: [/usr/local/bin/sops]
+          args: [--decrypt, secret.enc.yaml]
+  params:
+    server.insecure: false
+  rbac:
+    policy.default: ''
+controller:
+  replicas: 1
+server:
+  replicas: 2
+repoServer:
+  replicas: 2
+  volumes:
+  - name: cmp-config
+    configMap:
+      name: argocd-cmp-cm
+  - name: cmp-tmp
+    emptyDir:
+      medium: Memory
+      sizeLimit: 128Mi
+  - name: sops-age-key
+    secret:
+      secretName: argocd-sops-age
+      defaultMode: 0444
+  extraContainers:
+  - name: sops-age
+    image: ghcr.io/getsops/sops:v3.10.2@sha256:42514a95c2758596864ee0f2cbf463f140e905a04c127c940e1eec558415466c
+    command: [/var/run/argocd/argocd-cmp-server]
+    args: [--loglevel, info]
+    env:
+    - name: SOPS_AGE_KEY_FILE
+      value: /sops-age/keys.txt
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 999
+      runAsGroup: 999
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: [ALL]
+      seccompProfile:
+        type: RuntimeDefault
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+    volumeMounts:
+    - {name: var-files, mountPath: /var/run/argocd}
+    - {name: plugins, mountPath: /home/argocd/cmp-server/plugins}
+    - {name: cmp-config, mountPath: /home/argocd/cmp-server/config/plugin.yaml, subPath: sops-age.yaml, readOnly: true}
+    - {name: cmp-tmp, mountPath: /tmp}
+    - {name: sops-age-key, mountPath: /sops-age, readOnly: true}
+applicationSet:
+  replicas: 2
+redis-ha:
+  enabled: true
