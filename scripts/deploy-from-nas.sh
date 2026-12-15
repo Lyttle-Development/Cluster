@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# In-Memory NAS / Local Secret App Deployer (Zero Disk Footprint)
+# NAS / Local Manifest Deployer
 # ==============================================================================
 
 set -euo pipefail
@@ -27,9 +27,9 @@ Options:
   -h, --help            Show this help message
 
 How it works:
-  This script streams manifests directly from your NAS/encrypted disk into
-  the Kubernetes API in-memory (stdin).
-  ZERO plain-text files are ever written to the VPS disk.
+  Remote mode streams manifests over SSH without copying the source files.
+  Kubernetes and workloads may persist secret values. For GitOps use SOPS.
+  Direct changes to Argo-managed resources may be reverted by Argo CD.
 
 Examples:
   # Stream manifests from NAS to server over encrypted SSH pipe:
@@ -97,12 +97,12 @@ if [[ "${USE_LOCAL}" == "true" ]]; then
     else
         kubectl apply -f "${SOURCE_PATH}"
     fi
-    success "All manifests applied directly into Kubernetes memory!"
+    success "Manifests applied to the Kubernetes API."
     exit 0
 fi
 
 # ==============================================================================
-# Method B: In-Memory Stream over SSH Pipe (Zero Disk Footprint on VPS)
+# Method B: Stream over SSH
 # ==============================================================================
 if [[ -z "${SERVER_HOST}" ]]; then
     echo -e "${YELLOW}Please enter the server IP or hostname to stream manifests to:${NC}"
@@ -140,5 +140,5 @@ fi
 
 success "=========================================================================="
 success " Manifests and secrets successfully deployed to the cluster!"
-success " In-memory streaming complete: ZERO secret files were written to VPS disk."
+success " Source manifests were streamed; Kubernetes may persist their contents."
 success "=========================================================================="

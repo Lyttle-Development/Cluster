@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   lint-scripts:
     name: Lint & Validate Shell Scripts
@@ -19,14 +22,17 @@ jobs:
 
       - name: Check bash syntax with bash -n
         run: |
-          for script in scripts/*.sh; do
+          for script in scripts/*.sh scripts/tests/*.sh; do
             echo "Checking syntax: $script"
             bash -n "$script"
           done
 
       - name: Run shellcheck
         run: |
-          shellcheck -x -P scripts/ scripts/*.sh
+          shellcheck -x -P scripts/ scripts/*.sh scripts/tests/*.sh
+
+      - name: Test node bootstrap configuration and firewall rules
+        run: bash scripts/tests/node-lifecycle-test.sh
 
   validate-manifests:
     name: Validate Kubernetes Manifests
@@ -38,7 +44,13 @@ jobs:
       - name: Set up Kustomize
         uses: imranismail/setup-kustomize@v3
 
-      - name: Build and Validate apps/ Kustomization
+      - name: Install YAML parser
+        run: sudo apt-get update -y && sudo apt-get install -y python3-yaml
+
+      - name: Build and validate Kustomizations
         run: |
-          kustomize build apps/ > /dev/null
-          echo "apps/ kustomization is valid!"
+          for path in apps platform/apps platform/storage manifests/cloudflared manifests/dashboard; do
+            kustomize build "$path" > /dev/null
+          done
+          /usr/bin/python3 scripts/platform-validate.py
+          /usr/bin/python3 -m unittest discover -s tests

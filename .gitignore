@@ -20,3 +20,5 @@ Thumbs.db
 
 # Temporary logs
 *.log
+__pycache__/
+*.py[cod]

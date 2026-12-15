@@ -19,6 +19,7 @@
             # Kubernetes & cluster tools
             kubectl
             kubernetes-helm
+            kustomize
             k3sup
 
             # Security & secrets
@@ -31,6 +32,7 @@
 
             # Utilities
             jq
+            python3
             yq-go
             curl
             git
@@ -40,9 +42,8 @@
           shellHook = ''
             echo "=========================================================="
             echo " 🚀 Cluster Administration Environment Loaded"
-            echo " Tools available: kubectl, helm, k3sup, cloudflared, sops"
+            echo " Tools available: kubectl, helm, kustomize, cloudflared, sops, age"
             echo "=========================================================="
-            export KUBECONFIG="$PWD/.kube/config:$HOME/.kube/config"
           '';
         };
       });
