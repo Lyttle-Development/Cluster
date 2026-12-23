@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Cluster App Template</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 16px/1.5 system-ui, sans-serif;
+      }
+      body {
+        display: grid;
+        min-height: 100vh;
+        margin: 0;
+        place-items: center;
+      }
+      main {
+        max-width: 42rem;
+        padding: 2rem;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Your app is running</h1>
+      <p>This static frontend is served by an unprivileged, digest-pinned
+        container and deployed through Argo CD.</p>
+      <p>Change this page, publish an image, then review the infrastructure
+        pull request before it reaches the cluster.</p>
+    </main>
+  </body>
+</html>

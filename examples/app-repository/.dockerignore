@@ -1,0 +1,11 @@
+.git
+.github
+.gitignore
+.dockerignore
+deploy
+scripts
+README.md
+node_modules
+dist
+coverage
+*.log

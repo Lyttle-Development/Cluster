@@ -30,6 +30,7 @@ jobs:
       - name: Run shellcheck
         run: |
           shellcheck -x -P scripts/ scripts/*.sh scripts/tests/*.sh
+          shellcheck -x examples/app-repository/scripts/*.sh
 
       - name: Test node bootstrap configuration and firewall rules
         run: bash scripts/tests/node-lifecycle-test.sh
@@ -43,21 +44,48 @@ jobs:
 
       - name: Set up Kustomize
         uses: imranismail/setup-kustomize@v3
+        with:
+          kustomize-version: v5.8.3
 
       - name: Set up Helm
-        uses: azure/setup-helm@v4.3.1
+        uses: azure/setup-helm@v5
         with:
-          version: v3.17.3
+          version: v4.3.3
 
       - name: Install YAML parser
         run: sudo apt-get update -y && sudo apt-get install -y python3-yaml python3-jsonschema
 
       - name: Build and validate Kustomizations
         run: |
-          for path in apps platform/apps platform/storage platform/upgrade manifests/cloudflared manifests/dashboard; do
+          for path in apps examples/app-repository/deploy platform/apps platform/storage platform/upgrade manifests/cloudflared manifests/dashboard manifests/traefik; do
             kustomize build "$path" > /dev/null
           done
+          for script in examples/app-repository/scripts/*.sh; do bash -n "$script"; done
+          examples/app-repository/scripts/validate.sh
           /usr/bin/python3 scripts/platform-validate.py
           /usr/bin/python3 -m unittest discover -s tests
           helm template longhorn longhorn --repo https://charts.longhorn.io --version 1.13.1 --namespace longhorn-system --include-crds |
             /usr/bin/python3 scripts/validate-longhorn-crd.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          config = yaml.safe_load(Path("manifests/traefik/helm-chart-config.yaml").read_text())
+          Path("/tmp/traefik-values.yaml").write_text(config["spec"]["valuesContent"])
+          PY
+          helm template traefik traefik --repo https://traefik.github.io/charts --version 40.1.0 --namespace kube-system --values /tmp/traefik-values.yaml > /tmp/traefik-rendered.yaml
+          python3 - <<'PY'
+          import yaml
+
+          with open("/tmp/traefik-rendered.yaml", encoding="utf-8") as stream:
+              resources = [resource for resource in yaml.safe_load_all(stream) if resource]
+          deployment = next(r for r in resources if r["kind"] == "Deployment")
+          budget = next(r for r in resources if r["kind"] == "PodDisruptionBudget")
+          service = next(r for r in resources if r["kind"] == "Service" and r["metadata"]["name"] == "traefik")
+          pod = deployment["spec"]["template"]
+          assert deployment["spec"]["replicas"] == 3
+          assert budget["spec"]["minAvailable"] == 2
+          assert service["spec"]["type"] == "ClusterIP"
+          assert pod["spec"]["topologySpreadConstraints"][0]["whenUnsatisfiable"] == "DoNotSchedule"
+          assert pod["spec"]["topologySpreadConstraints"][0]["labelSelector"]["matchLabels"].items() <= pod["metadata"]["labels"].items()
+          PY

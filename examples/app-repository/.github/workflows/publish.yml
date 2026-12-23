@@ -1,0 +1,99 @@
+name: Validate, publish and propose deployment
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out application
+        uses: actions/checkout@v7
+      - name: Install Kustomize
+        uses: imranismail/setup-kustomize@v3
+        with:
+          kustomize-version: v5.8.3
+      - name: Validate manifests, scripts and container
+        run: ./scripts/validate.sh
+
+  publish:
+    if: github.event_name == 'push'
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out application
+        uses: actions/checkout@v7
+      - name: Install Kustomize
+        uses: imranismail/setup-kustomize@v3
+        with:
+          kustomize-version: v5.8.3
+      - name: Prepare image name
+        id: image
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          image_name=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          echo "name=ghcr.io/$image_name" >> "$GITHUB_OUTPUT"
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish immutable commit tag
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
+      - name: Create short-lived infrastructure PR token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.INFRA_APP_ID }}
+          private-key: ${{ secrets.INFRA_APP_PRIVATE_KEY }}
+          owner: ${{ vars.INFRA_OWNER || github.repository_owner }}
+          repositories: ${{ vars.INFRA_REPOSITORY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Check out infrastructure repository
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.INFRA_OWNER || github.repository_owner }}/${{ vars.INFRA_REPOSITORY }}
+          ref: ${{ vars.INFRA_BRANCH || 'main' }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: infrastructure
+          fetch-depth: 0
+      - name: Propose the GitOps image update
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          INFRA_OWNER: ${{ vars.INFRA_OWNER || github.repository_owner }}
+          INFRA_REPOSITORY: ${{ vars.INFRA_REPOSITORY }}
+          INFRA_BRANCH: ${{ vars.INFRA_BRANCH || 'main' }}
+          APP_NAME: ${{ vars.APP_NAME || 'example-web' }}
+          IMAGE_NAME: ${{ steps.image.outputs.name }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          ./scripts/deploy.sh \
+            --infra-checkout "$GITHUB_WORKSPACE/infrastructure" \
+            --repository "$INFRA_OWNER/$INFRA_REPOSITORY" \
+            --base "$INFRA_BRANCH" \
+            --app "$APP_NAME" \
+            --image "$IMAGE_NAME:$GITHUB_SHA@$IMAGE_DIGEST"
