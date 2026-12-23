@@ -23,9 +23,9 @@ kubectl create secret generic argocd-sops-age -n argocd --from-file="keys.txt=$S
   kubectl apply --server-side --field-manager=platform-bootstrap -f -
 if helm status argocd -n argocd >/dev/null 2>&1; then
   version=$(helm list -n argocd -o json | python3 -c 'import json,sys; x=json.load(sys.stdin); print(next((r["chart"] for r in x if r["name"]=="argocd"), ""))')
-  [[ $version == argo-cd-10.20.12 ]] || { echo "Existing Argo release $version differs; perform a planned upgrade, not bootstrap." >&2; exit 1; }
+  [[ $version == argo-cd-10.20.13 ]] || { echo "Existing Argo release $version differs; perform a planned upgrade, not bootstrap." >&2; exit 1; }
 else
-  helm install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.12 -n argocd -f platform/values/argocd.yaml --wait --timeout 15m
+  helm install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.13 -n argocd -f platform/values/argocd.yaml --wait --timeout 15m
 fi
 kubectl apply --server-side -f platform/root.yaml
-printf '%s\n' 'Root application applied. Review and manually sync the longhorn and argocd Applications; see platform/RUNBOOK.md.'
+printf '%s\n' 'Root application applied. Review and manually sync the longhorn and argocd Applications; see platform/runbook.md.'

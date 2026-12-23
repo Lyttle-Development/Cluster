@@ -22,8 +22,9 @@ characters); joiners use its complete K10 secure token from
 time using https://INIT_WG_IP:6443. The parent directories of config and WG_CONFIG
 must be root-owned and not group/world writable. python3 is required initially.
 The platform selects v1.36.7+k3s1; the minimum accepted is v1.33.6+k3s1.
-Choose an OS verified for your K3s and Longhorn versions; Debian 13 is absent
-from their verified OS lists. Apt compatibility alone does not imply support.
+Ubuntu 26.04 LTS is the verified Longhorn 1.13 OS baseline. Verify the K3s
+matrix and both vendors' OS support before using another Debian/Ubuntu release;
+apt compatibility alone does not imply support.
 
 Every server additionally needs /etc/cluster-node/r2.env: root-owned mode 0600,
 in a root-owned directory not group/world writable. It must contain exactly two
@@ -117,14 +118,14 @@ if [[ "$validate" == true ]]; then
     exit
 fi
 preflight_install "$config"
-bash "$script_dir/01-system-prep.sh" </dev/null
+bash "$script_dir/system-prep.sh" </dev/null
 wg-quick strip "$WG_CONFIG" >/dev/null
-bash "$script_dir/02-firewall-hardening.sh" "$config" </dev/null
+bash "$script_dir/firewall-hardening.sh" "$config" </dev/null
 bash "$script_dir/node-wireguard.sh" "$config" </dev/null
 if [[ "$ROLE" == server ]]; then
-    bash "$script_dir/03-install-k3s-server.sh" "$config" </dev/null
+    bash "$script_dir/install-k3s-server.sh" "$config" </dev/null
 else
-    bash "$script_dir/04-install-k3s-agent.sh" "$config" </dev/null
+    bash "$script_dir/install-k3s-agent.sh" "$config" </dev/null
 fi
 validate_installation 0
 success 'Node installed. Join remaining servers sequentially, then validate with --expect-servers 3.'

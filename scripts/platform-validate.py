@@ -27,8 +27,8 @@ subprocess.run(['bash', '-n', str(root / 'scripts/platform-bootstrap.sh'), str(r
 # bash -n only parses its first script when a second is passed as an argument.
 subprocess.run(['bash', '-n', str(root / 'scripts/platform-secrets.sh')], check=True)
 apps = [a for a in docs('platform/apps/applications.yaml') if a['kind'] == 'Application']
-assert {a['metadata']['name'] for a in apps} == {'argocd', 'longhorn', 'kured', 'cloudflared', 'headlamp', 'longhorn-storage', 'cloudflared-secret', 'longhorn-backup-secret', 'longhorn-crypto-secret', 'workloads'}
-assert {s['chart']: s['targetRevision'] for a in apps for s in a['spec'].get('sources', []) if 'chart' in s} == {'argo-cd': '10.20.12', 'longhorn': '1.13.1', 'kured': '6.1.0'}
+assert {a['metadata']['name'] for a in apps} == {'argocd', 'longhorn', 'kured', 'cloudflared', 'headlamp', 'traefik-ha', 'longhorn-storage', 'cloudflared-secret', 'longhorn-backup-secret', 'longhorn-crypto-secret', 'workloads'}
+assert {s['chart']: s['targetRevision'] for a in apps for s in a['spec'].get('sources', []) if 'chart' in s} == {'argo-cd': '10.20.13', 'longhorn': '1.13.1', 'kured': '6.1.0'}
 for a in apps:
     if a['metadata']['name'] in ('argocd', 'longhorn'):
         assert not a['spec']['syncPolicy'].get('automated')
@@ -44,14 +44,25 @@ plugin = values['repoServer']['extraContainers'][0]
 assert plugin['command'] == ['/var/run/argocd/argocd-cmp-server']
 assert '@sha256:' in plugin['image'] and plugin['args'] == ['--loglevel', 'info']
 assert values['configs']['cmp']['plugins']['sops-age']['generate']['command'] == ['/usr/local/bin/sops']
-cloud = find('manifests/cloudflared/cloudflared.yaml', 'Deployment', 'cloudflared')['spec']
-assert cloud['replicas'] >= 2 and cloud['template']['spec']['affinity']['podAntiAffinity']['requiredDuringSchedulingIgnoredDuringExecution']
-assert '2026.12.0@sha256:' in cloud['template']['spec']['containers'][0]['image']
+cloud = find('manifests/cloudflared/cloudflared.yaml', 'DaemonSet', 'cloudflared')['spec']
+assert cloud['updateStrategy']['rollingUpdate']['maxUnavailable'] == 1
+assert cloud['template']['spec']['nodeSelector'] == {'kubernetes.io/os': 'linux'}
+assert cloud['template']['spec']['tolerations'] == [{'operator': 'Exists'}]
+assert '2026.12.2@sha256:' in cloud['template']['spec']['containers'][0]['image']
 assert cloud['template']['spec']['containers'][0]['env'][0]['valueFrom']['secretKeyRef']['name'] == 'cloudflared-token'
-assert find('manifests/cloudflared/cloudflared.yaml', 'PodDisruptionBudget', 'cloudflared')['spec']['minAvailable'] == 1
+assert not any(x['kind'] == 'PodDisruptionBudget' and x['metadata']['name'] == 'cloudflared' for x in docs('manifests/cloudflared/cloudflared.yaml'))
+traefik_config = find('manifests/traefik/helm-chart-config.yaml', 'HelmChartConfig', 'traefik')
+traefik_values = yaml.safe_load(traefik_config['spec']['valuesContent'])
+assert traefik_values['deployment']['replicas'] == 3
+assert traefik_values['podDisruptionBudget'] == {'enabled': True, 'minAvailable': 2}
+assert traefik_values['service']['spec']['type'] == 'ClusterIP'
+spread = traefik_values['topologySpreadConstraints'][0]
+assert spread['topologyKey'] == 'kubernetes.io/hostname'
+assert spread['whenUnsatisfiable'] == 'DoNotSchedule'
+assert spread['labelSelector']['matchLabels'] == {'app.kubernetes.io/name': 'traefik'}
 head = docs('manifests/dashboard/headlamp.yaml')
 assert not any(x['kind'] in ('Ingress', 'ClusterRoleBinding', 'Secret') for x in head)
-assert 'v0.46.0@sha256:' in find('manifests/dashboard/headlamp.yaml', 'Deployment', 'headlamp')['spec']['template']['spec']['containers'][0]['image']
+assert 'v0.47.0@sha256:' in find('manifests/dashboard/headlamp.yaml', 'Deployment', 'headlamp')['spec']['template']['spec']['containers'][0]['image']
 assert find('manifests/dashboard/headlamp.yaml', 'NetworkPolicy', 'deny-pod-ingress')['spec']['policyTypes'] == ['Ingress']
 storage = find('platform/storage/storage.yaml', 'StorageClass', 'longhorn-encrypted')['parameters']
 assert storage['encrypted'] == 'true' and storage['numberOfReplicas'] == '3'
@@ -63,7 +74,7 @@ assert recurring_job['apiVersion'] == 'longhorn.io/v1beta2'
 assert recurring_job['spec']['task'] == 'backup'
 upgrade = docs('platform/upgrade/controller.yaml')
 upgrade_cm = next(x for x in upgrade if x['kind'] == 'ConfigMap' and x['metadata']['name'] == 'default-controller-env')
-assert 'v1.36.2@sha256:' in upgrade_cm['data']['SYSTEM_UPGRADE_JOB_KUBECTL_IMAGE']
+assert 'v1.36.7@sha256:' in upgrade_cm['data']['SYSTEM_UPGRADE_JOB_KUBECTL_IMAGE']
 controller = next(x for x in upgrade if x['kind'] == 'Deployment')['spec']['template']['spec']['containers'][0]
 assert 'v0.21.1@sha256:' in controller['image']
 with (root / 'platform/upgrade/server-plan.yaml.example').open() as stream:

@@ -11,6 +11,14 @@ check the platform runbook before relying on automatic application sync.
 Pin images, review CI permissions and protect the branch. Avoid putting
 secrets in app manifests, GitHub logs, image layers or action output.
 
+Read [the application workflow](applications.md) and
+[the node-add procedure](adding-nodes.md) before onboarding an app or VPS.
+Cloudflared runs as a DaemonSet on every Linux node; its Cloudflare tunnel
+routes, DNS, WAF and Access rules still require dashboard configuration.
+The tunnel routes to an internal Traefik Service with three spread replicas;
+Cloudflare connector redundancy does not replace ingress or application
+availability checks.
+
 Cloudflare's tunnel is not a replacement for Kubernetes readiness probes,
 multiple application replicas, node placement, resource capacity, WAF rules
 or application-level authentication. Confirm connector health and deliberately
@@ -34,7 +42,7 @@ application-consistent cluster backup.
 
 ## Updates and failures
 
-Keep Debian security updates enabled and monitor reboot requirements. Kured
+Keep OS security updates enabled and monitor reboot requirements. Kured
 serializes reboots, but cannot prove etcd quorum, Longhorn replica health or
 application availability. Suspend automation during incidents and upgrades;
 only drain one healthy node at a time and verify quorum, workloads, and volume
@@ -52,5 +60,5 @@ documentation](https://docs.k3s.io/cli/etcd-snapshot) and use the original
 server token and a verified snapshot. Restoring resets etcd membership and is
 disruptive; stop clients and follow the multiple-server procedure. For
 Longhorn, restore to a fresh PVC using the matching encryption key, and verify
-real application data. Follow the [platform runbook](../platform/RUNBOOK.md)
+real application data. Follow the [platform runbook](../platform/runbook.md)
 for the R2 and secret prerequisites.

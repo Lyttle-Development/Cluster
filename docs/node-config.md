@@ -8,8 +8,8 @@ load balancer, monitoring, or apps. Existing K3s state, an active/nonempty UFW, 
 an existing wg0 cause a **refusal**, not an upgrade/reset. Prepare a provider
 console before changing firewall or mesh access. Keep one connection open and test a
 second; confirm the provider firewall permits the same SSH and WireGuard sources.
-Select an operating system in the verified K3s and Longhorn/SUSE Storage matrices
-for the chosen versions. Debian 13 is absent from both verified OS lists; the
+Ubuntu 26.04 LTS is the verified Longhorn 1.13 baseline; confirm it is also in
+the selected K3s matrix. Debian 13 is absent from the Longhorn verified OS list; the
 apt-based preparation script is not a claim that Debian 13 is vendor-verified.
 
 ## Files and example interface
@@ -57,7 +57,7 @@ R2_BUCKET=<r2-bucket-name>
 R2_FOLDER=<dedicated-cluster-prefix>
 ```
 
-Pin the same compatible release on all servers; the platform selects
+Pin the same compatible release on all servers; the platform baseline selects
 v1.36.7+k3s1 (Kubernetes 1.36.7), subject to verifying the applicable support
 matrices and OS for your deployment. Initial token must contain 32–512 characters
 from letters, digits, colon, dot, underscore and hyphen; generate a strong random

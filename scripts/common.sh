@@ -59,7 +59,10 @@ check_os() {
     info "Detected Operating System: ${NAME:-Unknown} ${VERSION_ID:-Unknown} (${ID:-unknown})"
 
     if [[ "${ID:-}" != "debian" && "${ID:-}" != "ubuntu" ]]; then
-        warn "This cluster toolchain is primarily tuned for Debian 13/Ubuntu. Proceeding with caution..."
+        fatal 'Only Debian/Ubuntu-family hosts are supported by these apt-based scripts.'
+    fi
+    if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "26.04" ]]; then
+        warn 'Ubuntu 26.04 LTS is the verified Longhorn 1.13 OS baseline; validate other Debian/Ubuntu releases against the selected K3s and Longhorn support matrices.'
     fi
 }
 

@@ -31,7 +31,7 @@ repoServer:
       defaultMode: 0444
   extraContainers:
   - name: sops-age
-    image: ghcr.io/getsops/sops:v3.10.2@sha256:42514a95c2758596864ee0f2cbf463f140e905a04c127c940e1eec558415466c
+    image: ghcr.io/getsops/sops:v3.13.3@sha256:857f5a151ac0b2bfc55c1e4e5581d66fb8e268e4d106b38e74191f3bac9d58ea
     command: [/var/run/argocd/argocd-cmp-server]
     args: [--loglevel, info]
     env:

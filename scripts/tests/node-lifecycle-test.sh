@@ -7,7 +7,7 @@ mkdir -m 700 "$work"
 trap 'rm -rf "$work"' EXIT
 export WORK="$work" ROOT="$root"
 
-for script in scripts/bootstrap.sh scripts/common.sh scripts/01-system-prep.sh scripts/02-firewall-hardening.sh scripts/03-install-k3s-server.sh scripts/04-install-k3s-agent.sh scripts/node-lifecycle.sh scripts/node-wireguard.sh; do bash -n "$script"; done
+for script in scripts/bootstrap.sh scripts/common.sh scripts/system-prep.sh scripts/firewall-hardening.sh scripts/install-k3s-server.sh scripts/install-k3s-agent.sh scripts/node-lifecycle.sh scripts/node-wireguard.sh; do bash -n "$script"; done
 
 # Non-secret deterministic fixture keys; no network or privileged changes are made.
 key1=$(printf '%032d' 1 | base64 -w 0)
@@ -114,7 +114,7 @@ export MOCK_UFW_STATUS=inactive MOCK_UFW_RULES='ufw allow 6443/tcp'
 expect_fail check_firewall_clean
 # Exercise the real firewall rule construction against an isolated fake UFW.
 mkdir "$work/firewall"
-cp scripts/02-firewall-hardening.sh "$work/firewall/"
+cp scripts/firewall-hardening.sh "$work/firewall/"
 cat > "$work/firewall/common.sh" <<'MOCK'
 check_root() { :; }
 load_node_config() { :; }
@@ -130,7 +130,7 @@ MOCK
 chmod +x "$work/bin/ufw"
 export WG_NODE_IPS=10.77.0.1,10.77.0.2,10.77.0.3 WG_ADMIN_IPS=10.77.0.10
 export WG_PUBLIC_ALLOWLIST=198.51.100.1/32,203.0.113.1/32 SSH_ALLOWLIST=198.51.100.10/32
-bash "$work/firewall/02-firewall-hardening.sh" ignored
+bash "$work/firewall/firewall-hardening.sh" ignored
  grep -Fxq 'allow proto tcp from 198.51.100.10/32 to any port 22 comment cluster SSH' "$work/ufw.log"
 grep -Fxq 'allow proto udp from 198.51.100.1/32 to any port 51820 comment cluster WireGuard' "$work/ufw.log"
 grep -Fxq 'allow in on wg0 proto tcp from 10.77.0.10 to 10.77.0.1 port 6443 comment cluster admin API' "$work/ufw.log"

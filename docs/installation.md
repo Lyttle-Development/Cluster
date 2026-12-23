@@ -8,9 +8,11 @@ two. Nodes also run workloads.
 
 ## Before connecting
 
-* Install a compatible, vendor-verified Debian/Ubuntu-family OS on each node,
-  set a unique hostname and configure
-  SSH key authentication. The installer does not create SSH users or keys.
+* Install Ubuntu 26.04 LTS (the verified Longhorn 1.13 baseline) on each node.
+  Verify it against the selected K3s support matrix before production. Other
+  Debian/Ubuntu-family OS releases are not an automatic compatibility claim.
+  Set a unique hostname and configure SSH key authentication. The installer
+  does not create SSH users or keys.
   Configure `sshd` to reject password and keyboard-interactive authentication,
   restrict administrative accounts and root login, and verify a second SSH
   session before closing the first. Keep the OVH console open as a recovery
@@ -29,7 +31,9 @@ two. Nodes also run workloads.
   SSH to the current trusted management IPs. Configure the OVH network
   firewall consistently with the host firewall. Public source IPs that
   change require an intentional allowlist update; keep out-of-band access.
-  Do not expose TCP 6443 or etcd publicly.
+  Do not expose TCP 6443, etcd, Traefik or NodePorts publicly. K3s
+  ServiceLB is disabled and Traefik uses an internal ClusterIP Service;
+  public web traffic enters through Cloudflare Tunnel.
 * Create an R2 bucket and a scoped S3 credential for etcd snapshots. Back up
   the initial K3s server token independently: restoring an etcd snapshot to
   new nodes requires the original token. Volume backups have separate R2
@@ -41,7 +45,7 @@ two. Nodes also run workloads.
 ## Private configuration and bootstrap
 
 The authoritative command options and current required variables are in
-`scripts/bootstrap.sh --help`; [the node configuration guide](NODE-CONFIG.md)
+`scripts/bootstrap.sh --help`; [the node configuration guide](node-config.md)
 provides a detailed template. Each server receives a root-owned mode-0600
 `/etc/cluster-node.env`, a WireGuard config named `wg0.conf` in a trusted
 root-owned directory, and its root-only R2 credentials. The files are trusted
@@ -81,3 +85,6 @@ workstation. A kubeconfig for one server is tied to that server's address; it
 does not provide an HA API endpoint. Maintain secure configs for multiple
 servers or set up an authenticated, private API load balancer. Restrict
 access to these configs: they contain cluster-admin credentials.
+
+For a node added after the initial install, follow the step-by-step
+[existing-cluster node procedure](adding-nodes.md).

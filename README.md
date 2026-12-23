@@ -1,7 +1,7 @@
 # Cluster
 
-A K3s cluster for three Debian/Ubuntu-family VPSes, managed from GitHub with Argo CD. The
-design combines three embedded-etcd servers, a private WireGuard mesh,
+A K3s cluster for three Ubuntu 26.04 LTS VPSes, managed from GitHub with Argo
+CD. The design combines three embedded-etcd servers, a private WireGuard mesh,
 Cloudflare Tunnel, encrypted Longhorn volumes, SOPS/age and Cloudflare R2
 backups.
 
@@ -11,22 +11,29 @@ before running important workloads. No software makes a server unhackable.
 Provider accounts, DNS, access policies, WireGuard peers and recovery keys must
 be configured by the operator. A one-line command can run the installer, but
 cannot securely discover or exchange your private keys and credentials.
-Choose an OS that is verified for the selected K3s and Longhorn versions;
-Debian 13 is not listed in the verified vendor matrices checked here.
+Ubuntu 26.04 LTS is the verified Longhorn 1.13 OS baseline at the current
+version review. Verify the selected K3s support matrix as well. The scripts
+support apt-based Debian/Ubuntu hosts, but Debian 13 is not in Longhorn's
+verified OS list.
 
 ## Start here
 
-1. Read [installation and networking](docs/INSTALLATION.md). Prepare three
+1. Read [installation and networking](docs/installation.md). Prepare three
    nodes, a management WireGuard peer and individually secured node configs.
 2. Run the pinned one-line installer on the first server over SSH. Join the
    other two one at a time; validate all three.
 3. Configure GitHub, Cloudflare Tunnel and R2, age keys, and platform secrets,
-   then follow the [platform runbook](platform/RUNBOOK.md) to install Argo CD,
+   then follow the [platform runbook](platform/runbook.md) to install Argo CD,
    Longhorn and the remaining services.
-4. Follow [operations and recovery](docs/OPERATIONS.md), test recovery and
+4. Follow [operations and recovery](docs/operations.md), test recovery and
    set alerts before putting data in the cluster.
 
-See [application deployment](docs/APPLICATIONS.md) for GHCR and GitOps.
+See [application deployment](docs/applications.md) for GHCR and GitOps.
+
+Repository [conventions and defaults](docs/conventions.md) and the
+[reviewed version baseline](docs/versions.md) define the supported layout and
+dependency policy. [Add nodes](docs/adding-nodes.md) documents mesh and cluster
+expansion.
 
 The original repository's Debian/K3s tooling, Traefik ingress, Cloudflare
 Tunnel, local administration shell, NAS deployer and example app are retained
@@ -51,7 +58,9 @@ separate from replication and need regular restore tests.
 
 ## Security boundaries
 
-The public website path is Cloudflare → outbound tunnel → Traefik → service;
+The public website path is Cloudflare → one outbound tunnel connector on each
+Linux node → internal Traefik ClusterIP (three spread replicas) → Kubernetes
+Service → ready app pods;
 SSH and the WireGuard UDP listener still need explicitly restricted public
 access. The Kubernetes API, etcd and node traffic use the mesh. Keep an
 independent OVH console available before applying firewall rules. Secure and
