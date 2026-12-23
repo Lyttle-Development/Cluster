@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "docker:pinDigests"],
+  "dependencyDashboard": true,
+  "schedule": ["before 6am on monday"],
+  "enabledManagers": ["argocd", "docker", "kubernetes"],
+  "argocd": {
+    "managerFilePatterns": ["/^platform\\/apps\\/applications\\.yaml$/"]
+  },
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^(apps|manifests|platform)\\/.*\\.ya?ml$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "matchManagers": ["argocd", "kubernetes"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "matchManagers": ["argocd"],
+      "groupName": "platform Helm charts"
+    },
+    {
+      "matchManagers": ["docker", "kubernetes"],
+      "groupName": "Kubernetes images"
+    },
+    {
+      "matchPackageNames": ["rancher/k3s-upgrade", "registry.k8s.io/kubectl"],
+      "enabled": false
+    }
+  ]
+}
